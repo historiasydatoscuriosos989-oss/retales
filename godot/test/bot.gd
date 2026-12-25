@@ -3,8 +3,9 @@ extends Node
 var main: Node
 var out := OS.get_environment("RETALES_SHOTS")+"/" if OS.has_environment("RETALES_SHOTS") else "user://shots/"
 var bad := 0
-func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS; run()
-	if arg("movil","0") == "1": Game.touch = true; Game.phone.call_deferred(); Game.lite = true
+func _ready() -> void:
+	if arg("movil","0") == "1": Game.touch = true; Game.phone()
+	process_mode = Node.PROCESS_MODE_ALWAYS; run()
 func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--"+k+"="): return a.split("=")[1]
 	return d
