@@ -24,7 +24,7 @@ var lost := 0.0
 var wait := 0.0
 var stun := 0.0
 var patrol_v := 1.5
-var chase_v := 4.35
+var chase_v := 4.05
 var repath := 0.0
 var step_acc := 0.0
 var step_i := 0
@@ -164,7 +164,7 @@ func _physics_process(d: float) -> void:
 			if lost <= 0: set_state(PATROL)
 		CHASE:
 			v = chase_v
-			if sees: last_seen = pp; lost = 2.6
+			if sees and not pl.hidden_in: last_seen = pp; lost = 2.6
 			elif not pl.hidden_in: lost -= d; last_seen = pp if lost > 1.2 else last_seen
 			else: lost -= d*1.4
 			repath -= d
@@ -184,7 +184,7 @@ func grab() -> void:
 
 func can_see(pl: Player, dist: float) -> bool:
 	if pl.dead: return false
-	if pl.hidden_in: return state == CHASE and lost > 1.7 and dist < 7.0
+	if pl.hidden_in: return state == CHASE and lost > 1.9 and dist < 3.2   # solo si te ha visto entrar de cerca
 	var r := 13.0 if pl.lamp_on else 9.5
 	if pl.crouching: r *= .6
 	if state == CHASE: r = 22.0

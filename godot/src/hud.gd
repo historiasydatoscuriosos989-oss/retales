@@ -45,7 +45,9 @@ class Touch extends Control:
 		if Game.batteries > 0 and hud.player and hud.player.battery < 60: a.append(["reload",Vector2(150,s.y-90 if s.y < 0 else 130.0),36.0])
 		return a
 	func _input(e: InputEvent) -> void:
-		if not visible or hud.modal or not Game.touch: return
+		if not Game.touch: return
+		var off: bool = not is_visible_in_tree() or hud.modal != null or Game.main.screen != null or get_tree().paused or Game.main.busy
+		if off and not (e is InputEventScreenTouch and not e.pressed): return   # soltar el dedo se atiende siempre
 		if e is InputEventScreenTouch:
 			var p: Vector2 = get_global_transform_with_canvas().affine_inverse()*e.position
 			if e.pressed:
@@ -53,8 +55,9 @@ class Touch extends Control:
 					if p.distance_to(b[1]) < b[2]*1.18:
 						held[e.index] = b[0]
 						if b[0] == "pause": Game.main.pause()
-						elif b[0] == "run": run_lock = not run_lock; hud.player.touch_run = run_lock
 						elif b[0] == "brake": brake = true
+						elif not is_instance_valid(hud.player): pass
+						elif b[0] == "run": run_lock = not run_lock; hud.player.touch_run = run_lock
 						else: hud.player.act(b[0])
 						queue_redraw(); return
 				if p.x < size.x*.42 and stick < 0: stick = e.index; so = p; sp = p

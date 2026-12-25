@@ -7,7 +7,7 @@ uniform float burn = 0.0;
 varying vec3 rp;
 varying vec3 rn;
 void vertex(){ rp = CUSTOM0.xyz; rn = CUSTOM1.xyz; }
-float h3(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99,78.23,37.7)))*43758.5); }
+float h3(vec3 p){ vec3 q = fract(floor(p)*0.1031); q += dot(q,q.zyx+31.32); return fract((q.x+q.y)*q.z); }
 void fragment(){
 	vec3 w = pow(abs(normalize(rn)), vec3(5.0)); w /= w.x+w.y+w.z;
 	vec3 q = rp*scale;
@@ -26,7 +26,7 @@ void fragment(){
 	else if (id > 7.8 && id < 8.6) { rough = 0.3; cloth = 0.0; }
 	else if (id > 8.6) { rough = 0.2; cloth = 0.05; }
 	c *= mix(vec3(1.0), t*1.5, cloth) * mix(1.0, 0.55+big.r*0.75, 0.8*cloth+0.2);
-	float ember = smoothstep(0.55,0.95,fract(sin(dot(floor(rp*60.0),vec3(3.1,7.7,5.3)))*91.7)) ;
+	float ember = smoothstep(0.55,0.95,h3(rp*60.0+7.0)) ;
 	c = mix(c, vec3(0.012,0.010,0.009), burn*0.92);
 	EMISSION = vec3(3.0,0.55,0.06)*ember*burn*(0.5+0.5*sin(TIME*5.0+rp.y*30.0))*0.8;
 	ALBEDO = c;

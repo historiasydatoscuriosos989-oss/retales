@@ -3,6 +3,16 @@ class_name Mats
 const TEX := ["tile","concrete","plaster","panel","brick","subway","metal","wallpaper","ceiling","fabric","wood","asphalt","ground","bark"]
 static var cache := {}
 
+static var small := {}   # se conserva entre niveles
+static func tx(n: String) -> Texture2D:
+	var p := "res://tex/%s.png" % n
+	if not Game.lite: return load(p)
+	if not small.has(n):
+		var im: Image = (load(p) as Texture2D).get_image()
+		if im.is_compressed(): im.decompress()
+		if im.get_width() > 512: im.resize(im.get_width()/2,im.get_height()/2,Image.INTERPOLATE_BILINEAR)
+		im.generate_mipmaps(); small[n] = ImageTexture.create_from_image(im)
+	return small[n]
 static func m(k: String) -> Material:
 	if cache.has(k): return cache[k]
 	var a := k.split("#"); var name := a[0]
@@ -11,12 +21,12 @@ static func m(k: String) -> Material:
 	s.vertex_color_use_as_albedo = true
 	if rest.size(): s.albedo_color = Color(rest[0])
 	if name in TEX:
-		s.albedo_texture = load("res://tex/%s_c.png" % name)
+		s.albedo_texture = tx("%s_c" % name)
 		s.normal_enabled = true
-		s.normal_texture = load("res://tex/%s_n.png" % name)
+		s.normal_texture = tx("%s_n" % name)
 		s.normal_scale = 1.0
-		s.roughness_texture = load("res://tex/%s_r.png" % name)
-		s.roughness = 1.0
+		if Game.lite: s.roughness = .8
+		else: s.roughness_texture = load("res://tex/%s_r.png" % name); s.roughness = 1.0
 		s.metallic_specular = 0.5
 		if name == "metal": s.metallic = 0.55
 		if name in ["wood", "fabric"]: s.metallic_specular = 0.3
@@ -37,5 +47,5 @@ static func shader(path: String, params := {}) -> ShaderMaterial:
 	return s
 
 static func cloth() -> ShaderMaterial:
-	if not cache.has("_cloth"): cache["_cloth"] = shader("cloth", {"tex": load("res://tex/fabric_c.png")})
+	if not cache.has("_cloth"): cache["_cloth"] = shader("cloth", {"tex": tx("fabric_c")})
 	return cache["_cloth"]

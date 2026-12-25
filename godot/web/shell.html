@@ -16,6 +16,8 @@ h1{margin:0;font:400 clamp(38px,9vw,64px)/1 "Bowlby One","Arial Black",Impact,sa
 <h1>Retales</h1><div id="bar"><i></i></div><p id="msg" role="status">Cosiendo la fábrica…</p></div>
 <script src="$GODOT_URL"></script>
 <script>{
+// pantallas muy densas: dibujar a 3x en un movil lo ahoga
+const dpr=window.devicePixelRatio||1;if(navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<900&&dpr>1.5)try{Object.defineProperty(window,"devicePixelRatio",{get:()=>1.5,configurable:true})}catch(e){}
 const cfg=$GODOT_CONFIG,box=document.getElementById('load'),bar=box.querySelector('i'),msg=document.getElementById('msg');
 const total=Object.values(cfg.fileSizes||{}).reduce((a,b)=>a+b,0)||1,mb=n=>(n/1048576).toFixed(0);
 const fail=e=>{console.error(e);msg.textContent='No se ha podido arrancar el juego: '+(e&&e.message||e)+'. Prueba con Chrome, Edge o Safari actualizados.'};

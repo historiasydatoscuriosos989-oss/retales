@@ -61,11 +61,17 @@ func setup(i: int, h: Hud) -> void:
 		if i == 3: retales.chase_v = 4.0; retales.patrol_v = 1.4
 		if i == 4: retales.chase_v = 3.9
 	refresh_solid()
+	if Game.lite: lighten()
 	Sfx.ambience(D.amb, -7.0, "rain_roof" if D.rain else ("fire" if i == 4 else ""), -13.0)
 
+func lighten() -> void:   # en el movil no se dibuja lo que queda lejos, a oscuras
+	for m in find_children("*","MeshInstance3D",true,false):
+		if retales and retales.is_ancestor_of(m) or statue and statue.is_ancestor_of(m) or player.is_ancestor_of(m) or m == water or not m.mesh: continue
+		var s: float = m.mesh.get_aabb().size.length(); m.visibility_range_end = 40.0 if s > 6.0 else (20.0 if s > 1.6 else 13.0)
+	for l in find_children("*","OmniLight3D",true,false): if l.omni_range < 1.5 and not (retales and retales.is_ancestor_of(l)) and not player.is_ancestor_of(l): l.visible = false
 func environment() -> void:
 	env = Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color.BLACK
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.42,.47,.56) if idx != 4 else Color(.6,.42,.34); env.ambient_light_energy = .085 if Game.fancy() else .13
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.42,.47,.56) if idx != 4 else Color(.6,.42,.34); env.ambient_light_energy = .20 if Game.fancy() else .34
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX if Game.fancy() else Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 1.5 if Game.fancy() else 1.25
 	env.glow_enabled = Game.quality > 0; env.glow_intensity = .7; env.glow_bloom = .04; env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true; env.fog_light_color = D.fog; env.fog_light_energy = .35; env.fog_density = .022
@@ -195,10 +201,13 @@ func lamp(x: int, z: int, c: String) -> void:
 		var cone := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = .3; cm.bottom_radius = 2.7; cm.height = y; cm.cap_top = false; cm.cap_bottom = false; cm.radial_segments = 28; cone.mesh = cm; cone.position = Vector3(p.x,y/2,p.z); var sh := Mats.shader("cone", {"tint":D.light,"power":.05 if Game.fancy() else .13}); cone.material_override = sh; cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(cone); L.cone = sh
 	li.light_color = D.light; li.light_energy = e; li.light_volumetric_fog_energy = 1.4; li.distance_fade_enabled = true; li.distance_fade_begin = 24; li.distance_fade_length = 8; li.shadow_bias = .06; li.shadow_blur = 1.6; li.light_size = .06 if Game.fancy() else 0.0; add_child(bulb); add_child(li); L.li = li; L.e = e; L.bulb = bulb; lamps.append(L)
 
+func dim(m: String) -> String:   # las piezas de la puerta no llevan sombra de contacto: se igualan al muro
+	var a := m.split("#"); var rest := a[1].substr(6) if a.size() > 1 else ""; var c := Color(a[1].substr(0,6)) if a.size() > 1 else Color.WHITE
+	return a[0]+"#"+(c*Color(.72,.72,.72)).to_html(false)+rest
 func door(x: int, z: int, e: Dictionary) -> void:
 	var ew := not open(x,z-1) and not open(x,z+1); var p := P(x,z); var yaw := PI/2 if ew else 0.0; var H: float = D.h; var g := Geo.new(); var fr := "wood#5a4a3c" if D.low != "" else "metal#5a4e44"
-	for s in [-1,1]: g.box(D.wall, Vector3(.4,H,.26), Vector3(s*.82,H/2,0), Vector3.ZERO, .004); g.box(fr, Vector3(.08,2.32,.34), Vector3(s*.62,1.16,0), Vector3.ZERO, .012)
-	g.box(D.wall, Vector3(2,H-2.3,.26), Vector3(0,2.3+(H-2.3)/2,0), Vector3.ZERO, .004); g.box(fr, Vector3(1.32,.09,.34), Vector3(0,2.32,0), Vector3.ZERO, .012)
+	for s in [-1,1]: g.box(dim(D.wall), Vector3(.4,H,.26), Vector3(s*.82,H/2,0), Vector3.ZERO, .004); g.box(fr, Vector3(.08,2.32,.34), Vector3(s*.62,1.16,0), Vector3.ZERO, .012)
+	g.box(dim(D.wall), Vector3(2,H-2.3,.26), Vector3(0,2.3+(H-2.3)/2,0), Vector3.ZERO, .004); g.box(fr, Vector3(1.32,.09,.34), Vector3(0,2.32,0), Vector3.ZERO, .012)
 	var m := g.node(); m.position = p; m.rotation.y = yaw; add_child(m)
 	for s in [-1,1]: var q := coll(Vector3(.4,8,.3), p+Basis(Vector3.UP,yaw)*Vector3(s*.82,4,0)); q.rotation.y = yaw
 	var hinge := Node3D.new(); hinge.position = p+Basis(Vector3.UP,yaw)*Vector3(-.58,0,0); hinge.rotation.y = yaw; add_child(hinge); mesh_at("metaldoor" if e.get("metal",false) or D.low == "" else "doorleaf", Vector3.ZERO, 0, hinge)
@@ -439,6 +448,7 @@ func _physics_process(d: float) -> void:
 		if time >= e[0]: events.erase(e); e[1].call()
 	if player.dead: return
 	for i in dolls.size(): tick_doll(dolls[i], d)
+	if idx == 3 and retales.state == Creature.STILL and time > 7.0: release(); Sfx.play("metal_far", 3.0)
 	if idx == 4:
 		if retales.state == Creature.STILL and not flags.has("dead") and time > 4.0: release(); retales.last_seen = player.global_position; retales.lost = 5.0; retales.set_state(Creature.CHASE)
 		for t in things: if t.t == "flever": t.cd = maxf(0.0, t.cd-d)
@@ -460,7 +470,7 @@ func _physics_process(d: float) -> void:
 func tick_doll(o: Dictionary, d: float) -> void:
 	var n: Node3D = o.n; var pp := player.global_position; var dist := n.global_position.distance_to(pp); o.cd = maxf(0.0, o.cd-d)
 	if not o.act:
-		if dist < 7.0 and clear_line(n.global_position, pp): o.act = true
+		if time > 14.0 and dist < 7.0 and clear_line(n.global_position, pp): o.act = true
 		else: return
 	var cam := player.cam; var v := n.global_position+Vector3(0,.5,0)-cam.global_position
 	var seen: bool = cam.is_position_in_frustum(n.global_position+Vector3(0,.5,0)) and clear_line(cam.global_position, n.global_position) and dist < 20.0
@@ -489,14 +499,14 @@ func _process(d: float) -> void:
 		if l.get("dip",0.0) > 0: l.dip -= d; k *= .1 if sin(time*50+s) > -.3 else 1.0
 		if retales and retales.visible and retales.state != Creature.STILL and retales.global_position.distance_to(l.p) < 6.5 and idx != 4: k *= .25 if sin(time*37+s)*sin(time*23) > .1 else .9
 		if timer >= 0: k *= .3+.7*maxf(0.0,sin(time*5.0)); l.li.light_color = Color(1,.18,.1)
-		l.lv = lerpf(l.lv, k, 1-exp(-30*d)); l.li.light_energy = l.e*l.lv; l.li.visible = l.lv > .02; l.mat.emission_energy_multiplier = 7.0*l.lv
+		l.lv = lerpf(l.lv, k, 1-exp(-30*d)); l.li.light_energy = l.e*l.lv; l.li.visible = l.lv > .02 and l.get("near",true); l.mat.emission_energy_multiplier = 7.0*l.lv
 		if not power and kind == "b": l.li.light_color = Color(1,.32,.2); l.mat.emission = Color(1,.3,.18)
 		elif power and timer < 0: l.li.light_color = D.light; l.mat.emission = D.light
 		if l.has("cone"): l.cone.set_shader_parameter("power", (.05 if Game.fancy() else .13)*l.lv)
 	shadow_t -= d
 	if shadow_t < 0:   # solo proyectan sombra las lamparas mas cercanas
 		shadow_t = .4; var a := lamps.duplicate(); a.sort_custom(func(x,y): return x.p.distance_squared_to(pp) < y.p.distance_squared_to(pp)); var mx: int = [0,2,6][Game.quality]
-		for i in a.size(): a[i].li.shadow_enabled = i < mx
+		for i in a.size(): a[i].li.shadow_enabled = i < mx; a[i].near = i < 4 or not Game.lite
 	for m in uvmarks:
 		var v: Vector3 = m.global_position-pp; var on: float = clampf((player.cam.global_basis.z*-1).dot(v.normalized())*6.0-4.6,0,1)*clampf(3.0-v.length()*.3,0,1) if player.uv_on and player.lamp_on else 0.0; m.modulate.a = lerpf(m.modulate.a, on, 1-exp(-8*d))
 	if carousel: carousel.rotation.y += d*(.12 if not flags.has("song") else 1.6)

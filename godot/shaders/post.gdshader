@@ -4,7 +4,7 @@ uniform float fear = 0.0;
 uniform float hurt = 0.0;
 uniform float uv_on = 0.0;
 uniform float grain = 0.055;
-float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float rnd(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void fragment(){
 	vec2 uv = SCREEN_UV; vec2 d = uv-0.5; float r2 = dot(d,d);
 	float tear = step(0.985, rnd(vec2(floor(uv.y*90.0), floor(TIME*14.0))))*fear*0.02;

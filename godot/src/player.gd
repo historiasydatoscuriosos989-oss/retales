@@ -32,6 +32,9 @@ var flash_cd := 0.0
 var eye_h := 1.62
 var tired := false
 var near_k := 1.0
+var wall_d := 6.0
+var soft := false      # el navegador no deja capturar el raton: se mira igual, sin captura
+var ask_t := -1.0
 var beat := 0.0
 var col_s: CollisionShape3D
 var touch_move := Vector2.ZERO
@@ -45,8 +48,8 @@ func _ready() -> void:
 	rig = Node3D.new(); cam.add_child(rig); rig.position = Vector3(.25,-.22,-.5); rig.scale = Vector3.ONE*.82
 	var fl := MeshInstance3D.new(); fl.mesh = Props.get_mesh("flashlight"); rig.add_child(fl); var h := Geo.bin_node("hand"); h.rotation = Vector3(0,0,0); rig.add_child(h)
 	for m in [fl,h]: m.layers = 2; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	spot = SpotLight3D.new(); cam.add_child(spot); spot.position = Vector3(.12,-.12,-.1); spot.spot_range = 24; spot.spot_angle = 33; spot.spot_angle_attenuation = 1.1; spot.spot_attenuation = .85; spot.light_energy = 9; spot.light_color = Color(1,.93,.80); spot.shadow_enabled = Game.quality > 0; spot.shadow_bias = .04; spot.light_volumetric_fog_energy = .8; spot.light_cull_mask = 1; spot.light_projector = cookie() if Game.fancy() else null
-	fill = OmniLight3D.new(); cam.add_child(fill); fill.position = Vector3(.1,.1,-.3); fill.omni_range = 3.4; fill.light_energy = .22; fill.light_color = Color(1,.9,.78)
+	spot = SpotLight3D.new(); cam.add_child(spot); spot.position = Vector3(.12,-.12,-.1); spot.spot_range = 24; spot.spot_angle = 40; spot.spot_angle_attenuation = .55; spot.spot_attenuation = .85; spot.light_energy = 9; spot.light_color = Color(1,.93,.80); spot.shadow_enabled = Game.quality > 0; spot.shadow_bias = .04; spot.light_volumetric_fog_energy = .8; spot.light_cull_mask = 1; spot.light_projector = cookie() if Game.fancy() else null
+	fill = OmniLight3D.new(); cam.add_child(fill); fill.position = Vector3(.1,.1,-.3); fill.omni_range = 6.5; fill.light_energy = .22; fill.light_color = Color(1,.9,.78)
 	flash_l = OmniLight3D.new(); cam.add_child(flash_l); flash_l.omni_range = 16; flash_l.light_energy = 0; flash_l.position.z = -.4
 	if lvl.idx >= 2: has_uv = true; has_flash = true
 static var ck: ImageTexture
@@ -60,9 +63,9 @@ static func cookie() -> Texture2D:   # huella irregular de una linterna vieja
 
 func _unhandled_input(e: InputEvent) -> void:
 	if dead or frozen or hud.modal: return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: look += e.relative*.0021*Game.sens
+	if e is InputEventMouseMotion and not Game.touch and (soft or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED): look += e.relative*.0021*Game.sens
 	elif e is InputEventMouseButton and e.pressed and not Game.touch:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; ask_t = .7
 		elif e.button_index == MOUSE_BUTTON_LEFT: act("use")
 		elif e.button_index == MOUSE_BUTTON_RIGHT: act("uv")
 	for a in ["use","lamp","uv","flash","crouch","reload"]: if e.is_action_pressed(a) and not e.is_echo(): act(a)
@@ -120,6 +123,13 @@ func _physics_process(d: float) -> void:
 		var base := 2.2 if crouching else (17.0 if run else 7.0); noise(base*(1.35 if wet and not crouching else 1.0))
 
 func _process(d: float) -> void:
+	if ask_t > 0:
+		ask_t -= d
+		if ask_t <= 0 and Game.web and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: soft = true; hud.toast("Mueve el ratón para mirar; llévalo al borde para seguir girando",4.0)
+	if soft and not Game.touch and not dead and not frozen and not hud.modal:
+		var mp := get_viewport().get_mouse_position()/get_viewport().get_visible_rect().size
+		if mp.x < .08: look.x -= d*1.9
+		elif mp.x > .92: look.x += d*1.9
 	if look != Vector2.ZERO and not dead and not frozen:
 		rotation.y -= look.x; pitch = clampf(pitch-look.y*(-1 if Game.invert else 1), -1.45, 1.45); sway = (sway+look*.35).limit_length(.12); look = Vector2.ZERO
 		if hidden_in: rotation.y = hidden_yaw+clampf(angle_difference(hidden_yaw, rotation.y), -.55,.55); pitch = clampf(pitch,-.4,.4)
@@ -134,15 +144,15 @@ func _process(d: float) -> void:
 		else: cam.position.y = lerpf(cam.position.y,.25,1-exp(-3*d)); cam.rotation.z = lerpf(cam.rotation.z,1.1,1-exp(-3*d))
 		return
 	cam.position = Vector3(cos(bob*PI)*.022*am, eye_h+absf(sin(bob*PI))*.05*am+sin(t*1.3)*.006, 0); var sh := shake*shake*.03; cam.rotation = Vector3(pitch+randf_range(-1,1)*sh, randf_range(-1,1)*sh, -cos(bob*PI)*.006*am+randf_range(-1,1)*sh); cam.fov = lerpf(cam.fov, 72+(sp-2.75)*2.2 if sp > 3 else 72.0, 1-exp(-5*d))
-	rig.position = rig.position.lerp(Vector3(.25-sway.x*.5+cos(bob*PI)*.012*am, (-.215 if lamp_on else -.48)+sway.y*.5-absf(sin(bob*PI))*.014*am+sin(t*1.3+.6)*.003, -.5), 1-exp(-14*d)); rig.rotation = Vector3(-sway.y*1.4+.02,.16-sway.x*1.6,.0); rig.visible = not hidden_in
+	rig.position = rig.position.lerp(Vector3(.25-sway.x*.5+cos(bob*PI)*.012*am, (-.215 if lamp_on else -.48)+sway.y*.5-absf(sin(bob*PI))*.014*am+sin(t*1.3+.6)*.003, -.5+clampf(1.05-wall_d,0,.42)), 1-exp(-14*d)); rig.rotation = Vector3(-sway.y*1.4+.02,.16-sway.x*1.6,.0); rig.visible = not hidden_in
 	health = minf(100, health+d*4.0)
 	if lamp_on: battery = maxf(0, battery-d*(.72 if uv_on else .42))
 	if battery <= 0 and Game.batteries > 0: reload()
 	var e := 0.0; if lamp_on: e = 1.0 if battery > 15 else (.5+.3*sin(t*21)*sin(t*13) if battery > 0 else .12)
 	var r := lvl.retales; var rd := 99.0; if r and r.visible and r.state != Creature.STILL: rd = r.global_position.distance_to(global_position)
 	if rd < 7 and sin(t*41)*sin(t*17) > .3: e *= .45
-	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position-cam.global_basis.z*6.0, 1)); near_k = lerpf(near_k, clampf(cam.global_position.distance_to(hit.position)/5.0,.22,1.0) if hit else 1.0, 1-exp(-6*d))
-	spot.visible = e > 0; spot.light_energy = (9.0 if not uv_on else 7.0)*e*near_k; spot.light_color = Color(1,.93,.80) if not uv_on else Color(.36,.16,1.0); fill.light_energy = .5*e; fill.light_color = spot.light_color; flash_l.light_energy = lerpf(flash_l.light_energy, 0, 1-exp(-9*d)); spot.rotation = Vector3(-sway.y*.6,-sway.x*.6,0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position-cam.global_basis.z*6.0, 1)); near_k = lerpf(near_k, clampf(cam.global_position.distance_to(hit.position)/5.0,.07,1.0) if hit else 1.0, 1-exp(-6*d)); wall_d = cam.global_position.distance_to(hit.position) if hit else 6.0
+	spot.visible = e > 0; spot.light_energy = (6.4 if not uv_on else 7.0)*e*near_k; spot.light_color = Color(1,.93,.80) if not uv_on else Color(.36,.16,1.0); fill.light_energy = .5*e*clampf(near_k*1.6,.2,1.0); fill.light_color = spot.light_color; flash_l.light_energy = lerpf(flash_l.light_energy, 0, 1-exp(-9*d)); spot.rotation = Vector3(-sway.y*.6,-sway.x*.6,0)
 	var fear := clampf(1.0-rd/11.0,0,1) if rd < 11 else 0.0; if r and r.visible and r.state == Creature.CHASE: fear = maxf(fear,.35)
 	hud.fx(fear, 1.0-health/100.0, 1.0 if uv_on and lamp_on else 0.0, d)
 	beat -= d; if (fear > .15 or health < 60) and beat <= 0: beat = lerpf(1.05,.5,fear); Sfx.play("heart", lerpf(-16,-3,maxf(fear,1-health/100)))

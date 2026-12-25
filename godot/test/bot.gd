@@ -4,6 +4,7 @@ var main: Node
 var out := OS.get_environment("RETALES_SHOTS")+"/" if OS.has_environment("RETALES_SHOTS") else "user://shots/"
 var bad := 0
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS; run()
+	if arg("movil","0") == "1": Game.touch = true; Game.phone.call_deferred(); Game.lite = true
 func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--"+k+"="): return a.split("=")[1]
 	return d
@@ -56,10 +57,13 @@ func reach(l: Level) -> Dictionary:
 func check(ok: bool, t: String) -> void: print("  ok   " if ok else "  FALLO ", t); if not ok: bad += 1
 var fis := false
 var secs := 0.0
+var film_t := 1.0
 var side := 1.0
 func step() -> void:
 	if main.stage is Level: main.stage.player.health = 100
 	await get_tree().physics_frame; secs += 1.0/60
+	if arg("film","") != "" and secs >= film_t:
+		film_t = secs+float(arg("cada","9")); await shot(arg("film","")+"%03d" % int(secs))
 func face(l: Level, p: Vector3) -> void:
 	var v := p-l.player.cam.global_position; l.player.rotation.y = atan2(-v.x,-v.z); l.player.pitch = clampf(atan2(v.y,Vector2(v.x,v.z).length()),-1.4,1.4)
 func walk_to(l: Level, t: Dictionary, re: Dictionary) -> bool:   # como una persona: andar, abrir puertas, mirar, usar
@@ -98,7 +102,7 @@ func play(a: int, b: int) -> void:   # recorre cada nivel usando solo lo alcanza
 	Game.tapes = {}; fis = arg("fisico","0") == "1"
 	if fis: Engine.time_scale = 6; Engine.max_physics_steps_per_frame = 60; Engine.physics_ticks_per_second = 360
 	for i in range(a-1,b):
-		var l: Level = await level(i); print("Nivel ",i+1," ",l.D.name); var done := [false]; l.finished.connect(func(): done[0] = true); l.player.health = 1e9; l.player.frozen = not fis; secs = 0.0; var miss := {}
+		var l: Level = await level(i); print("Nivel ",i+1," ",l.D.name); var done := [false]; l.finished.connect(func(): done[0] = true); l.player.health = 1e9; l.player.frozen = not fis; secs = 0.0; film_t = 1.0; var miss := {}
 		for z in l.Hh: for x in l.W: if l.C(x,z) in [".","l","b","o","w","d","k"] and not l.astar.is_point_solid(Vector2i(x,z)): miss[Vector2i(x,z)] = true
 		if l.retales: l.retales.caught.disconnect(l.on_caught)
 		for r in 60:
@@ -212,3 +216,30 @@ func sim(w: String) -> void:   # fisica e inteligencia reales, sin graficos, a c
 					else: e = InputEventScreenTouch.new(); e.position = pos
 					e.pressed = down; Input.parse_input_event(e); await wait(hold)
 				await wait(3); check(hit[0],"%s, %d fotogramas" % [mode,hold])
+	if w == "bugs":   # fallos encontrados por jugadores
+		var l: Level = await level(3); l.retales.caught.disconnect(l.on_caught); await until(func(): return l.retales.visible,12); check(l.retales.visible and l.retales.state != Creature.STILL,"nivel 4: Retales aparece")
+		l = await level(1); var p := l.player; var c := l.retales; c.caught.disconnect(l.on_caught); var got := [0]; c.caught.connect(func(): got[0] += 1)
+		var lk: Dictionary = l.things.filter(func(x): return x.t == "locker")[0]; p.global_position = lk.out; c.visible = true; var far := l.find_path(lk.out,l.P(14,9)); c.position = far[mini(2,far.size()-1)]; print("  distancia al esconderse %.1f m" % c.position.distance_to(lk.out)); c.set_state(Creature.CHASE); c.last_seen = lk.out; c.lost = 2.6; p.hide_in(lk); await until(func(): return got[0] > 0,40); check(got[0] == 0,"esconderse a mas de 3 m salva")
+		p.unhide(); c.visible = false; c.state = Creature.STILL; p.busy = 0
+		Game.touch = true; main.busy = false; main.clear_screen(); main.stage_i = 2; main.hud.play_ui.visible = true; var tc: Hud.Touch = main.hud.touch; tc.mode = "walk"; var xf := get_viewport().get_final_transform()
+		var ev := func(i: int, pos: Vector2, down: bool): var e := InputEventScreenTouch.new(); e.index = i; e.position = xf*pos; e.pressed = down; Input.parse_input_event(e)
+		var dr := func(i: int, pos: Vector2): var e := InputEventScreenDrag.new(); e.index = i; e.position = xf*pos; Input.parse_input_event(e)
+		ev.call(0,Vector2(200,500),true); await wait(4); dr.call(0,Vector2(200,430)); await wait(4); check(p.touch_move.y < -.5,"palanca tactil mueve")
+		main.hud.keypad("4719",func(): pass); await wait(3); ev.call(0,Vector2(200,430),false); await wait(4); check(tc.stick == -1 and p.touch_move == Vector2.ZERO,"soltar con un panel abierto suelta la palanca"); main.hud.close_modal(); await wait(3)
+		ev.call(1,Vector2(200,500),true); await wait(4); check(tc.stick == 1,"la palanca vuelve a funcionar"); ev.call(1,Vector2(200,500),false); await wait(4)
+		main.pause(); var lamp := p.lamp_on; var lb: Array = tc.btns().filter(func(b): return b[0] == "lamp")[0]; ev.call(0,lb[1],true); await wait(4); ev.call(0,lb[1],false); await wait(4); check(p.lamp_on == lamp,"en pausa no se pulsan los botones de juego")
+		get_window().size = Vector2i(400,800); await wait(8); check(main.screen != null and main.screen.find_children("*","Button",true,false).all(func(b): return Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size).encloses(b.get_global_rect())),"al girar el movil los botones caben"); main.pause()
+	if w == "peso":   # coste de cada zona para el movil
+		Engine.time_scale = 1
+		if arg("movil","0") == "1": Game.touch = true; Game.phone()
+		for i in 7:
+			await main.go(i); await wait(12); var R := RenderingServer; print("PESO %d llamadas=%d triangulos=%dk vram=%dMB texturas=%dMB luces=%d escala=%.2f" % [i,R.get_rendering_info(R.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),R.get_rendering_info(R.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)/1000,R.get_rendering_info(R.RENDERING_INFO_VIDEO_MEM_USED)/1048576,R.get_rendering_info(R.RENDERING_INFO_TEXTURE_MEM_USED)/1048576,main.stage.find_children("*","Light3D",true,false).size(),get_viewport().scaling_3d_scale])
+	if w == "gordos":
+		for i in [0,2]:
+			var l: Level = await level(i); var by := {}
+			for m in l.find_children("*","MeshInstance3D",true,false):
+				if not m.mesh: continue
+				var tr := 0; for s in m.mesh.get_surface_count(): var a: Array = m.mesh.surface_get_arrays(s); tr += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[0].size())/3
+				var k: String = "%d_%s" % [m.mesh.get_instance_id()%100000,str(m.mesh.get_aabb().size.snapped(Vector3.ONE*.1))]; if not by.has(k): by[k] = [0,0,m.mesh.get_surface_count()]
+				by[k][0] += tr; by[k][1] += 1
+			var ks := by.keys(); ks.sort_custom(func(a,b): return by[a][0] > by[b][0]); print("GORDO nivel ",i+1," mallas ",by.values().reduce(func(a,b): return a+b[1],0)); for k in ks.slice(0,12): print("GORDO  ",k,"  tri=",by[k][0]," copias=",by[k][1]," superficies=",by[k][2])

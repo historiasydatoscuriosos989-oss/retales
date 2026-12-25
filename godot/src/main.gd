@@ -14,8 +14,13 @@ func _ready() -> void:
 	hud = Hud.new(); add_child(hud); get_window().size_changed.connect(fit); fit()
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--test") and ResourceLoader.exists("res://test/bot.gd"): var t: Node = load("res://test/bot.gd").new(); t.main = self; add_child(t); return
 	pick()
-func fit() -> void: var z := get_window().size; get_window().content_scale_size = Vector2i(720,1280) if z.y > z.x else Vector2i(1280,720)
-func show_screen(back := .0) -> VBoxContainer:
+var remake := Callable()
+var was_wide := true
+func fit() -> void:
+	if screen and remake.is_valid() and wide() != was_wide: remake.call_deferred()
+	was_wide = wide(); var z := get_window().size; get_window().content_scale_size = Vector2i(720,1280) if z.y > z.x else Vector2i(1280,720)
+func show_screen(back := .0, again := Callable()) -> VBoxContainer:
+	remake = again
 	if screen: screen.queue_free()
 	screen = Control.new(); Ui.full(screen); hud.root.add_child(screen); if back > 0: screen.add_child(Ui.rect(Color(.045,.032,.026,back)))
 	var c := CenterContainer.new(); Ui.full(c); screen.add_child(c); var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation",16); c.add_child(v); return v
@@ -33,9 +38,13 @@ class Device extends Ui.Patch:   # tarjeta grande con dibujo del dispositivo
 			draw_rect(Rect2(c+Vector2(-88,-52),Vector2(112,74)),col,false,5); draw_line(c+Vector2(-32,22),c+Vector2(-32,40),col,5); draw_rect(Rect2(c+Vector2(-92,44),Vector2(124,16)),col); draw_arc(c+Vector2(66,14),20,PI,TAU,20,col,5); draw_line(c+Vector2(46,14),c+Vector2(46,40),col,5); draw_line(c+Vector2(86,14),c+Vector2(86,40),col,5); draw_arc(c+Vector2(66,40),20,0,PI,20,col,5); draw_line(c+Vector2(66,0),c+Vector2(66,14),col,5)
 		draw_string(Ui.big(),Vector2(0,size.y-52),"Móvil" if kind == "movil" else "Ordenador",HORIZONTAL_ALIGNMENT_CENTER,size.x,34,col); draw_string(Ui.txt(),Vector2(0,size.y-24),"Controles en pantalla" if kind == "movil" else "Teclado y ratón",HORIZONTAL_ALIGNMENT_CENTER,size.x,23,Color(col,.8))
 func pick() -> void:
-	hud.fader.color.a = 0; var v := show_screen(1.0); v.add_child(Ui.label("¿Dónde vas a jugar?",50,Ui.CREAM,Ui.big())); v.add_child(Ui.label("Mejor con auriculares y a oscuras.",26,Color(Ui.CREAM,.75))); var b: BoxContainer = HBoxContainer.new() if wide() else VBoxContainer.new(); b.add_theme_constant_override("separation",26); b.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(b)
-	for k in ["movil","ordenador"]: var d := Device.new("",func(): Game.touch = k == "movil"; menu(),Ui.RED if k == "movil" else Color("#2c4a4e"),330,250); d.kind = k; b.add_child(d)
+	hud.fader.color.a = 0; var v := show_screen(1.0,pick); v.add_child(Ui.label("¿Dónde vas a jugar?",50,Ui.CREAM,Ui.big())); v.add_child(Ui.label("Mejor con auriculares y a oscuras.",26,Color(Ui.CREAM,.75))); var b: BoxContainer = HBoxContainer.new() if wide() else VBoxContainer.new(); b.add_theme_constant_override("separation",26); b.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(b)
+	for k in ["movil","ordenador"]: var d := Device.new("",func(): choose(k == "movil"),Ui.RED if k == "movil" else Color("#2c4a4e"),330,250); d.kind = k; b.add_child(d)
 
+func choose(t: bool) -> void:
+	Game.touch = t
+	if t and (Game.web or OS.has_feature("mobile")): Game.phone()
+	menu()
 func menu() -> void:
 	busy = false; paused = false; get_tree().paused = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; hud.play_ui.visible = false; hud.close_modal(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; var v := show_screen(1.0); v.add_child(Ui.label("Cosiendo…",34,Ui.CREAM,Ui.big())); hud.fader.color.a = 0
 	await wipe(); var l := Level.new(); stage = l; add_child(l); l.setup(0,hud); l.power = true; l.player.frozen = true; l.player.rig.visible = false; l.player.lamp_on = false; hud.goal(""); hud.prompt("")
@@ -46,7 +55,7 @@ func menu() -> void:
 	var kl := SpotLight3D.new(); l.add_child(kl); kl.position = target+Vector3(-1.6,1.1,2.6); kl.look_at(target); kl.light_energy = 7; kl.spot_angle = 26; kl.spot_range = 9; kl.light_color = Color(1,.78,.52); kl.shadow_enabled = Game.quality > 0; var rl := OmniLight3D.new(); l.add_child(rl); rl.position = target+Vector3(1.3,.6,-1.3); rl.light_color = Color(.35,.55,1); rl.light_energy = 2.2; rl.omni_range = 4
 	menu_ui()
 func menu_ui() -> void:
-	var v := show_screen(); var cc: Control = v.get_parent(); if wide(): cc.anchor_right = .46
+	var v := show_screen(0.0,menu_ui); var cc: Control = v.get_parent(); if wide(): cc.anchor_right = .46
 	else: cc.anchor_top = .34
 	v.add_child(Ui.label("RETALES",84,Ui.CREAM,Ui.big())); v.add_child(Ui.label("Todo lo que se pierde, se cose.",27,Ui.MUST,Ui.txt(true)))
 	if Game.started and Game.chapter > 0: v.add_child(Ui.Patch.new("Continuar: "+STAGES[Game.chapter],func(): go(Game.chapter),Ui.RED,360))
@@ -54,22 +63,22 @@ func menu_ui() -> void:
 	if Game.chapter > 0 or not Game.keeps: v.add_child(Ui.Patch.new("Capítulos",chapters,Color("#3a3431"),360))
 	v.add_child(Ui.Patch.new("Controles",controls.bind(menu_ui),Color("#3a3431"),360)); v.add_child(Ui.Patch.new("Ajustes",settings.bind(menu_ui),Color("#3a3431"),360))
 func chapters() -> void:
-	var v := show_screen(.86); v.add_child(Ui.label("Capítulos",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2 if wide() else 1; g.add_theme_constant_override("h_separation",14); g.add_theme_constant_override("v_separation",12); v.add_child(g)
+	var v := show_screen(.86,chapters); v.add_child(Ui.label("Capítulos",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2 if wide() else 1; g.add_theme_constant_override("h_separation",14); g.add_theme_constant_override("v_separation",12); v.add_child(g)
 	for i in 7: var b := Ui.Patch.new(STAGES[i],func(): go(i),Color("#2c4a4e"),320); b.disabled = Game.keeps and i > Game.chapter; g.add_child(b)
 	if not Game.keeps: v.add_child(Ui.label("Este navegador no guarda la partida al cerrar, así que tienes todos los capítulos abiertos.",22,Color(Ui.CREAM,.7)))
 	v.add_child(Ui.label("Cintas encontradas: %d de 10" % Game.tapes.size(),26,Ui.MUST)); v.add_child(Ui.Patch.new("Volver",menu_ui,Ui.RED,240))
 func controls(back: Callable) -> void:
-	var v := show_screen(.9); v.add_child(Ui.label("Controles",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation",34); g.add_theme_constant_override("v_separation",7); v.add_child(g)
-	var L := [["Mover","Dedo en la mitad izquierda"],["Mirar","Arrastra en la derecha"],["Usar o coger","Botón de la mano"],["Correr / agacharse","Botones de abajo a la derecha"],["Linterna, UV y flash","Botones de arriba a la derecha"],["Conducir","Izquierda para girar; el coche acelera solo"]] if Game.touch else [["Mover","W A S D"],["Mirar","Ratón"],["Usar o coger","E o clic izquierdo"],["Correr","Mayús"],["Agacharse","Ctrl o C"],["Linterna","F"],["Luz ultravioleta","R o clic derecho"],["Flash (aturde)","Q"],["Cambiar pilas","B"],["Pausa","Esc o P"]]
+	var v := show_screen(.9,controls.bind(back)); v.add_child(Ui.label("Controles",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation",34); g.add_theme_constant_override("v_separation",7); v.add_child(g)
+	var L := [["Mover","Dedo en la mitad izquierda"],["Mirar","Arrastra en la derecha"],["Usar o coger","Botón de la mano"],["Correr / agacharse","Botones de abajo a la derecha"],["Linterna, UV y flash","Botones de arriba a la derecha"],["Conducir","Izquierda para girar; el coche acelera solo"]] if Game.touch else [["Mover","W A S D"],["Mirar","Ratón"],["Usar o coger","E o clic izquierdo"],["Correr","Mayús"],["Agacharse","C" if Game.web else "Ctrl o C"],["Linterna","F"],["Luz ultravioleta","R o clic derecho"],["Flash (aturde)","Q"],["Cambiar pilas","B"],["Pausa","Esc o P"]]
 	for r in L:
 		for i in 2: var l := Ui.label(r[i],25,Ui.CREAM if i else Ui.MUST,Ui.txt(i == 0),HORIZONTAL_ALIGNMENT_LEFT if i else HORIZONTAL_ALIGNMENT_RIGHT); l.autowrap_mode = TextServer.AUTOWRAP_OFF; g.add_child(l)
 	v.add_child(Ui.Patch.new("Volver",back,Ui.RED,240))
 func settings(back: Callable) -> void:
-	var v := show_screen(.9); v.add_child(Ui.label("Ajustes",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation",28); g.add_theme_constant_override("v_separation",12); v.add_child(g)
+	var v := show_screen(.9,settings.bind(back)); v.add_child(Ui.label("Ajustes",44,Ui.CREAM,Ui.big())); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation",28); g.add_theme_constant_override("v_separation",12); v.add_child(g)
 	var row := func(t: String, c: Control) -> void: var l := Ui.label(t,26,Ui.CREAM,Ui.txt(true),HORIZONTAL_ALIGNMENT_LEFT); l.autowrap_mode = TextServer.AUTOWRAP_OFF; g.add_child(l); g.add_child(c)
 	row.call("Volumen",Ui.Slide.new(Game.vol,0,1,func(x): Game.vol = x; Game.apply())); row.call("Sensibilidad",Ui.Slide.new(Game.sens,.3,2.5,func(x): Game.sens = x))
 	var tog := func(names: Array, get_i: Callable, set_i: Callable) -> Button: var b := Ui.Patch.new(names[get_i.call()],Callable(),Color("#2c4a4e"),260,54); b.pressed.connect(func(): set_i.call((get_i.call()+1)%names.size()); b.text = names[get_i.call()]; b.queue_redraw(); Game.apply()); return b
-	row.call("Gráficos",tog.call(["Bajos","Medios","Altos"],func(): return Game.quality,func(i): Game.quality = i)); row.call("Invertir mirada",tog.call(["No","Sí"],func(): return int(Game.invert),func(i): Game.invert = bool(i))); row.call("Temblor de cámara",tog.call(["No","Sí"],func(): return int(Game.shake),func(i): Game.shake = bool(i)))
+	row.call("Gráficos",tog.call(["Bajos","Medios","Altos"],func(): return Game.quality,func(i): Game.quality = i; Game.q_set = true)); row.call("Invertir mirada",tog.call(["No","Sí"],func(): return int(Game.invert),func(i): Game.invert = bool(i))); row.call("Temblor de cámara",tog.call(["No","Sí"],func(): return int(Game.shake),func(i): Game.shake = bool(i)))
 	v.add_child(Ui.label("Los gráficos se aplican del todo al cargar el siguiente capítulo.",20,Color(Ui.CREAM,.6))); v.add_child(Ui.Patch.new("Volver",func(): Game.save(); back.call(),Ui.RED,240))
 func pause() -> void:
 	if busy or stage_i < 0 or hud.modal: return
@@ -77,7 +86,7 @@ func pause() -> void:
 	if paused: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; pause_ui()
 	else: clear_screen(); if not Game.touch and stage is Level: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func pause_ui() -> void:
-	var v := show_screen(.82); v.add_child(Ui.label("En pausa",48,Ui.CREAM,Ui.big())); v.add_child(Ui.label("Cintas: %d de 10" % Game.tapes.size(),26,Ui.MUST)); v.add_child(Ui.Patch.new("Seguir",pause,Ui.RED,320)); v.add_child(Ui.Patch.new("Controles",controls.bind(pause_ui),Color("#3a3431"),320)); v.add_child(Ui.Patch.new("Ajustes",settings.bind(pause_ui),Color("#3a3431"),320)); v.add_child(Ui.Patch.new("Salir al menú",func(): stage_i = -1; menu(),Color("#3a3431"),320))
+	var v := show_screen(.82,pause_ui); v.add_child(Ui.label("En pausa",48,Ui.CREAM,Ui.big())); v.add_child(Ui.label("Cintas: %d de 10" % Game.tapes.size(),26,Ui.MUST)); v.add_child(Ui.Patch.new("Seguir",pause,Ui.RED,320)); v.add_child(Ui.Patch.new("Controles",controls.bind(pause_ui),Color("#3a3431"),320)); v.add_child(Ui.Patch.new("Ajustes",settings.bind(pause_ui),Color("#3a3431"),320)); v.add_child(Ui.Patch.new("Salir al menú",func(): stage_i = -1; menu(),Color("#3a3431"),320))
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("pause"):
 		if hud.modal: hud.close_modal()
@@ -85,12 +94,28 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and not Game.touch and not paused and stage_i > 0 and not screen and not hud.modal and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 var locked := false
 var free_t := 0.0
+var fn := 0
+var ft := 0.0
+func tune() -> void:   # quita efectos caros
+	if not stage: return
+	for w in stage.find_children("*","WorldEnvironment",true,false):
+		if Game.auto_k > 0: w.environment.ssao_enabled = false
+		if Game.auto_k > 1: w.environment.glow_enabled = false
+	Game.apply()
+func auto(d: float) -> void:   # mide fotogramas por segundo jugando y baja la calidad si hace falta
+	if not (Game.web or OS.has_feature("mobile")) or busy or paused or screen or not stage or d > .5: fn = 0; ft = 0.0; return
+	fn += 1; ft += d
+	if ft < 3.0: return
+	if fn/ft < 36.0 and Game.auto_k < 3: Game.auto_k += 1; tune()
+	fn = 0; ft = 0.0
 func _process(d: float) -> void:   # en el navegador, Esc suelta el raton sin avisar: se pausa
+	auto(d)
 	if Game.touch or not Game.web: return
 	var playing: bool = stage is Level and stage_i > 0 and not busy and not paused and not screen and not hud.modal
 	var now := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if playing and locked and not now: pause()
-	free_t = free_t+d if playing and not now else 0.0
+	var soft: bool = playing and stage.player.soft
+	if playing and locked and not now and not soft: pause()
+	free_t = free_t+d if playing and not now and not soft else 0.0
 	if free_t > .8: free_t = -4.0; hud.toast("Haz clic en la pantalla para mirar con el ratón",3.5)
 	locked = now and playing
 func wipe() -> void:
@@ -107,7 +132,8 @@ func go(i: int) -> void:
 		var l := Level.new(); stage = l; add_child(l); hud.touch.mode = "walk"; hud.touch.run_lock = false; l.setup(i-1,hud); hud.player = l.player; l.finished.connect(func(): next(i+1)); l.died.connect(dead); hud.gauge.visible = true; l.update_goal(); if not Game.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if i == 1: l.later(2.0,func(): Sfx.play("slam"); l.player.kick(.6)); l.later(4.0,func(): Sfx.voice("pa1"); hud.sub("Megafonía","Bienvenidos a Juguetes Valdemar. Por favor, no se separen de su grupo.",6.0))
 	var left := 2.4-(Time.get_ticks_msec()-t0)/1000.0; if left > 0: await get_tree().create_timer(left).timeout
-	hud.fader.color.a = 1; clear_screen(); hud.play_ui.visible = true; busy = false; hud.fade(0.0,1.2)
+	hud.fader.color.a = 1; clear_screen(); hud.play_ui.visible = true; busy = false; hud.fade(0.0,1.2); tune()
+	if stage is Level and stage.player.dead: dead()
 func arrive() -> void: await get_tree().create_timer(1.2).timeout; next(1)
 func next(i: int) -> void: go(i)
 func dead() -> void:
