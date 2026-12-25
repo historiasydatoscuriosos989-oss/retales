@@ -1,0 +1,9 @@
+# Compilaciones y caché
+build/
+godot/.godot/
+__pycache__/
+*.pyc
+# Secretos
+.env*
+*.pem
+*.key
